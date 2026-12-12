@@ -355,7 +355,7 @@ private fun Home(vm: Vm, nav: Nav) {
     Screen(vm, nav, "home${nav.section}", if (nav.section == 0) songs else emptyList(), az = nav.section == 0) {
         item {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Title(when (s.look) { Look.CLAY -> "Hi,\nSambhav"; Look.BRUTAL -> "Play it\nloud"; else -> "Sambhav\nMusic" }, Modifier.weight(1f))
+                Title(when (s.look) { Look.CLAY -> "Hi\nthere"; Look.BRUTAL -> "Play it\nloud"; else -> "Dhun" }, Modifier.weight(1f))
                 Btn(Ic.GEAR, "Settings", s.tint(3), 50.dp, if (s.look == Look.CLAY) 25.dp else 18.dp) { nav.settings = true }
             }
         }

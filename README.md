@@ -1,4 +1,4 @@
-# Sambhav Music
+# Dhun
 
 An offline music player for Android.
 
