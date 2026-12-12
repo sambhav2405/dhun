@@ -1,0 +1,6 @@
+<resources>
+    <style name="App" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/start</item>
+    </style>
+    <color name="start">#FFEEDE</color>
+</resources>
