@@ -23,7 +23,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Updater.check(this, "dhun", "Dhun.apk")
         enableEdgeToEdge()
         setContent {
             val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> allowed = ok; if (ok) vm.reload() }
@@ -35,6 +34,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        Updater.check(this, "dhun", "Dhun.apk")
         val ok = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
         if (ok && (!allowed || vm.songs.isEmpty())) vm.reload()
         allowed = ok
