@@ -970,6 +970,14 @@ private fun Settings(vm: Vm, nav: Nav) {
                 }
             }
         }
-        item { Note("This app never uses the internet.") }
+        item {
+            val ctx = LocalContext.current
+            Tile(s.card.bg, 24.dp, { (ctx as? Activity)?.let { Updater.check(it, "dhun", "Dhun.apk", byHand = true) } }, Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { T("Check for update", 15, FontWeight.Bold, s.card.ink); T("Checks GitHub releases inside the app", 12, color = s.card.ink.copy(.7f)) }
+                }
+            }
+        }
+        item { Note("Internet is used only to check GitHub for app updates.") }
     }
 }
