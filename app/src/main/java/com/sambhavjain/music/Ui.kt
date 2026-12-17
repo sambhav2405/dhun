@@ -560,7 +560,7 @@ private fun NowScreen(vm: Vm, nav: Nav) {
             if (s.look != Look.CHUNKY) Seek(progress, song.id, { drag = it }, ::seek) else Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 T(time((progress * length).toLong()), 12, color = s.mute)
-                Row(Arrangement.spacedBy(18.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     T("−10s", 13, FontWeight.Bold, s.mute, Modifier.clickable { skip(-10_000) }.padding(horizontal = 10.dp, vertical = 6.dp))
                     T("+10s", 13, FontWeight.Bold, s.mute, Modifier.clickable { skip(10_000) }.padding(horizontal = 10.dp, vertical = 6.dp))
                 }
