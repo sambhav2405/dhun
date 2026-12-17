@@ -3,6 +3,7 @@
 package com.sambhavjain.music
 
 import android.app.Activity
+import android.content.Intent
 import android.app.RecoverableSecurityException
 import android.os.Build
 import android.provider.MediaStore
@@ -44,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -98,6 +100,8 @@ sealed interface Ask {
 class Nav {
     var tab by mutableIntStateOf(0)
     var settings by mutableStateOf(false)
+    var look by mutableStateOf(false)
+    var about by mutableStateOf(false)
     var playlist by mutableStateOf<Long?>(null)
     var group by mutableStateOf<Pair<Int, String>?>(null)
     var section by mutableIntStateOf(0)
@@ -113,12 +117,12 @@ class Nav {
     private val lists = HashMap<String, LazyListState>()
     /** every list remembers where it was left */
     fun scroll(key: String) = lists.getOrPut(key) { LazyListState() }
-    fun openNow() { if (tab != 1) from = tab; tab = 1; radial = false }
+    fun openNow() { if (tab != 1) from = tab; tab = 1; radial = false; look = false; about = false }
     fun closeNow() { tab = from }
     fun go(t: Int) {
         if (t == 1) return openNow()
         if (t == tab && !settings && playlist == null && group == null) topTick++
-        tab = t; settings = false; playlist = null; group = null; radial = false
+        tab = t; settings = false; look = false; about = false; playlist = null; group = null; radial = false
     }
 }
 
@@ -137,7 +141,8 @@ fun time(ms: Long) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
 
 @Composable
 fun App(vm: Vm, allowed: Boolean, ask: () -> Unit) {
-    val skin = SKINS.firstOrNull { it.id == vm.theme } ?: SKINS[0]
+    val base = SKINS.firstOrNull { it.id == vm.theme } ?: SKINS[0]
+    val skin = ACCENTS.getOrNull(vm.look.accent)?.let { base.copy(accent = it) } ?: base
     val nav = remember { Nav() }
     val view = LocalView.current
     SideEffect {
@@ -147,13 +152,15 @@ fun App(vm: Vm, allowed: Boolean, ask: () -> Unit) {
     val scheme = if (skin.dark) darkColorScheme(primary = skin.accent.bg, surface = skin.card.bg, onSurface = skin.card.ink, surfaceContainerHigh = skin.card.bg)
     else lightColorScheme(primary = if (skin.look == Look.BRUTAL) skin.bg[0] else skin.accent.bg, surface = skin.card.bg, onSurface = skin.card.ink, surfaceContainerHigh = skin.card.bg)
     MaterialTheme(scheme) {
-        CompositionLocalProvider(LocalSkin provides skin) {
+        CompositionLocalProvider(LocalSkin provides skin, LocalDense provides vm.look.dense) {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(skin.bg))) {
                 if (!allowed) Permission(ask) else {
-                    BackHandler(nav.radial || nav.settings || nav.playlist != null || nav.group != null || nav.tab != 0) {
+                    BackHandler(nav.radial || nav.about || nav.look || nav.settings || nav.playlist != null || nav.group != null || nav.tab != 0) {
                         when {
                             nav.radial -> nav.radial = false
                             nav.tab == 1 -> nav.closeNow()
+                            nav.about -> nav.about = false
+                            nav.look -> nav.look = false
                             nav.settings -> nav.settings = false
                             nav.playlist != null -> nav.playlist = null
                             nav.group != null -> nav.group = null
@@ -164,6 +171,8 @@ fun App(vm: Vm, allowed: Boolean, ask: () -> Unit) {
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             when {
                                 nav.tab == 1 -> NowScreen(vm, nav)
+                                nav.about -> About(vm, nav)
+                                nav.look -> LookSettings(vm, nav)
                                 nav.settings -> Settings(vm, nav)
                                 nav.playlist != null -> PlaylistScreen(vm, nav, nav.playlist!!)
                                 nav.group != null -> GroupScreen(vm, nav)
@@ -173,7 +182,7 @@ fun App(vm: Vm, allowed: Boolean, ask: () -> Unit) {
                             }
                         }
                         if (nav.tab != 1) MiniPlayer(vm, nav)
-                        NavBar(nav)
+                        NavBar(vm, nav)
                     }
                     if (nav.radial) Radial(vm, nav)
                     Sheets(vm, nav)
@@ -222,9 +231,10 @@ private fun Header(title: String, onBack: (() -> Unit)? = null, action: @Composa
 private fun SongRow(vm: Vm, song: Song, tint: Tint, onClick: () -> Unit, end: @Composable () -> Unit) {
     val s = LocalSkin.current
     val t = if (vm.currentId == song.id) s.accent else tint
-    Tile(t.bg, if (s.look == Look.BRUTAL) 16.dp else 24.dp, onClick, Modifier.fillMaxWidth().padding(bottom = 11.dp)) {
-        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Cover(song, Modifier.size(50.dp), if (s.look == Look.BRUTAL) 10.dp else 16.dp)
+    val dense = LocalDense.current
+    Tile(t.bg, if (s.look == Look.BRUTAL) 16.dp else 24.dp, onClick, Modifier.fillMaxWidth().padding(bottom = if (dense) 6.dp else 11.dp)) {
+        Row(Modifier.padding(if (dense) 5.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Cover(song, Modifier.size(if (dense) 40.dp else 50.dp), if (s.look == Look.BRUTAL) 10.dp else 16.dp)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 T(song.title, 15, FontWeight.Bold, t.ink)
                 T(song.artist, 12, color = t.ink.copy(.7f))
@@ -489,7 +499,7 @@ private fun position(vm: Vm): State<Pair<Long, Long>> {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 vm.player?.let { value = it.currentPosition.coerceAtLeast(0) to it.duration.coerceAtLeast(0) }
-                delay(500)
+                delay(if (vm.player?.isPlaying == true) 250 else 700)
             }
         }
     }
@@ -510,8 +520,23 @@ private fun NowScreen(vm: Vm, nav: Nav) {
     val pos by position(vm)
     val length = if (pos.second > 0) pos.second else song.durationMs
     var drag by remember { mutableStateOf<Float?>(null) }
-    val progress = drag ?: (pos.first.toFloat() / length.coerceAtLeast(1)).coerceIn(0f, 1f)
-    fun seek(f: Float) { vm.player?.seekTo((f * length).toLong()); drag = null }
+    // after a seek keep showing the target until the player reports it, so the bar does not jump back for a moment
+    var landing by remember(song.id) { mutableStateOf<Pair<Float, Long>?>(null) }
+    val real = (pos.first.toFloat() / length.coerceAtLeast(1)).coerceIn(0f, 1f)
+    val held = landing?.takeIf { System.currentTimeMillis() < it.second && abs(it.first - real) > 0.004f }?.first
+    val progress = drag ?: held ?: real
+    fun seek(f: Float) {
+        val at = (f.coerceIn(0f, 1f) * length).toLong().coerceIn(0L, (length - 300).coerceAtLeast(0L))
+        vm.player?.seekTo(at)
+        landing = f.coerceIn(0f, 1f) to System.currentTimeMillis() + 1500
+        drag = null
+    }
+    fun skip(ms: Long) {
+        val p = vm.player ?: return
+        val target = (p.currentPosition + ms).coerceIn(0L, (length - 300).coerceAtLeast(0L))
+        p.seekTo(target)
+        landing = (target.toFloat() / length.coerceAtLeast(1)).coerceIn(0f, 1f) to System.currentTimeMillis() + 1500
+    }
     val liked = song.id in vm.favourites
     val playIc = if (vm.playing) Ic.PAUSE else Ic.PLAY
 
@@ -543,8 +568,12 @@ private fun NowScreen(vm: Vm, nav: Nav) {
                 Btn(if (liked) Ic.HEARTFULL else Ic.HEART, "Like", if (liked) s.tint(if (s.look == Look.CHUNKY) 1 else 0) else s.card, 52.dp) { vm.toggleFavourite(song.id) }
             }
             if (s.look != Look.CHUNKY) Seek(progress, song.id, { drag = it }, ::seek) else Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 T(time((progress * length).toLong()), 12, color = s.mute)
+                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    T("−10s", 13, FontWeight.Bold, s.mute, Modifier.clickable { skip(-10_000) }.padding(horizontal = 10.dp, vertical = 6.dp))
+                    T("+10s", 13, FontWeight.Bold, s.mute, Modifier.clickable { skip(10_000) }.padding(horizontal = 10.dp, vertical = 6.dp))
+                }
                 T(time(length), 12, color = s.mute)
             }
             Row(Modifier.padding(top = 10.dp, bottom = 16.dp), Arrangement.spacedBy(22.dp), Alignment.CenterVertically) {
@@ -667,42 +696,74 @@ private fun MiniPlayer(vm: Vm, nav: Nav) {
 
 private val TABS = listOf(Ic.HOME to "Home", Ic.DISC to "Playing", Ic.LIST to "Lists", Ic.SEARCH to "Search")
 
+/** Accent colours the person can pick instead of the theme's own. The first one matches the app icon. */
+val ACCENTS = listOf(
+    Tint(Color(0xFF5B3DF5), Color.White), Tint(Color(0xFFFF8B78), Color.White), Tint(Color(0xFF1FB89A), Color.White),
+    Tint(Color(0xFFFFB020), Color(0xFF3A2400)), Tint(Color(0xFFE83E7F), Color.White), Tint(Color(0xFF2B6BFF), Color.White),
+)
+
+val LocalDense = compositionLocalOf { false }
+
 @Composable
-private fun NavBar(nav: Nav) {
+private fun NavBar(vm: Vm, nav: Nav) {
     val s = LocalSkin.current
-    when (s.look) {
-        Look.BRUTAL -> Column(Modifier.fillMaxWidth().background(Color.White)) {
+    val order = vm.look.tabs
+    val labels = vm.look.labels
+    val style = when (vm.look.bar) { 1 -> Look.CLAY; 2 -> null; else -> s.look }
+    when {
+        style == Look.BRUTAL -> Column(Modifier.fillMaxWidth().background(Color.White)) {
             Box(Modifier.fillMaxWidth().height(3.dp).background(Color.Black))
-            Row(Modifier.fillMaxWidth().height(66.dp)) {
-                TABS.forEachIndexed { i, (ic, label) ->
+            Row(Modifier.fillMaxWidth().height(if (labels == 2) 54.dp else 66.dp)) {
+                order.forEachIndexed { i, id ->
+                    val (ic, label) = TABS[id]
                     Column(
-                        Modifier.weight(1f).fillMaxHeight().background(if (nav.tab == i) s.accent.bg else Color.White).clickable { nav.go(i) },
+                        Modifier.weight(1f).fillMaxHeight().background(if (nav.tab == id) s.accent.bg else Color.White).clickable(onClickLabel = label) { nav.go(id) },
                         Arrangement.Center, Alignment.CenterHorizontally,
-                    ) { Icon(ic, Color.Black); T(label, 11, FontWeight.ExtraBold, Color.Black) }
-                    if (i < 3) Box(Modifier.width(3.dp).fillMaxHeight().background(Color.Black))
+                    ) { Icon(ic, Color.Black); if (labels != 2) T(label, 11, FontWeight.ExtraBold, Color.Black) }
+                    if (i < order.lastIndex) Box(Modifier.width(3.dp).fillMaxHeight().background(Color.Black))
                 }
             }
         }
-        Look.CHUNKY -> Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            TABS.forEachIndexed { i, (ic, label) ->
-                if (i == 2) Btn(Ic.PLUS, "Menu", s.tint(1), 68.dp, 34.dp, 30.dp) { nav.radial = true }
-                Btn(ic, label, if (nav.tab == i) s.accent else s.card, 54.dp, 20.dp) { nav.go(i) }
+        style == Look.CHUNKY -> Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            order.forEachIndexed { i, id ->
+                val (ic, label) = TABS[id]
+                if (i == order.size / 2) Btn(Ic.PLUS, "Menu", s.tint(1), 68.dp, 34.dp, 30.dp) { nav.radial = true }
+                Btn(ic, label, if (nav.tab == id) s.accent else s.card, 54.dp, 20.dp) { nav.go(id) }
             }
         }
-        Look.CLAY, Look.JELLY -> Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp, top = 2.dp).height(68.dp)
+        style == null -> Column(Modifier.fillMaxWidth().background(s.bar.bg)) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(s.bar.ink.copy(.15f)))
+            Row(Modifier.fillMaxWidth().height(if (labels == 2) 56.dp else 64.dp)) {
+                order.forEach { id ->
+                    val (ic, label) = TABS[id]
+                    val on = nav.tab == id
+                    val ink = if (on) s.accent.bg else s.bar.ink
+                    Column(Modifier.weight(1f).fillMaxHeight().clickable(onClickLabel = label) { nav.go(id) }, Arrangement.Center, Alignment.CenterHorizontally) {
+                        Box(Modifier.height(30.dp).width(54.dp).background(if (on) s.accent.bg.copy(.18f) else Color.Transparent, RoundedCornerShape(15.dp)), Alignment.Center) { Icon(ic, ink) }
+                        if (labels != 2) T(label, 11, if (on) FontWeight.ExtraBold else FontWeight.Medium, ink)
+                    }
+                }
+            }
+        }
+        else -> Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp, top = 2.dp).height(if (labels == 1) 72.dp else 68.dp)
                 .surface(s, s.bar.bg, 34.dp).padding(horizontal = 9.dp),
             Arrangement.SpaceBetween, Alignment.CenterVertically,
         ) {
-            TABS.forEachIndexed { i, (ic, label) ->
-                if (nav.tab == i) {
-                    val t = if (s.look == Look.CLAY) s.accent else s.tint(0)
-                    Tile(t.bg, 26.dp, { nav.go(i) }, Modifier.height(50.dp), label) {
-                        Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(ic, t.ink); Spacer(Modifier.width(7.dp)); T(label, 14, FontWeight.ExtraBold, t.ink)
+            order.forEach { id ->
+                val (ic, label) = TABS[id]
+                if (nav.tab == id) {
+                    val t = if (s.look == Look.JELLY && vm.look.accent < 0) s.tint(0) else s.accent
+                    Tile(t.bg, 26.dp, { nav.go(id) }, Modifier.height(50.dp), label) {
+                        Row(Modifier.padding(horizontal = if (labels == 2) 14.dp else 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(ic, t.ink)
+                            if (labels != 2) { Spacer(Modifier.width(7.dp)); T(label, 14, FontWeight.ExtraBold, t.ink) }
                         }
                     }
-                } else Box(Modifier.size(52.dp).clickable(onClickLabel = label) { nav.go(i) }, Alignment.Center) { Icon(ic, s.bar.ink) }
+                } else Column(Modifier.widthIn(min = 52.dp).height(54.dp).clickable(onClickLabel = label) { nav.go(id) }, Arrangement.Center, Alignment.CenterHorizontally) {
+                    Icon(ic, s.bar.ink)
+                    if (labels == 1) T(label, 10, color = s.bar.ink)
+                }
             }
         }
     }
@@ -963,6 +1024,14 @@ private fun Settings(vm: Vm, nav: Nav) {
             }
         }
         item {
+            Tile(s.card.bg, 24.dp, { nav.look = true }, Modifier.fillMaxWidth().padding(bottom = 14.dp), "Look") {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { T("Look", 15, FontWeight.Bold, s.card.ink); T("Bottom bar, colour, size", 12, color = s.card.ink.copy(.7f)) }
+                    Icon(Ic.BACK, s.card.ink, 20.dp, Modifier.rotate(180f))
+                }
+            }
+        }
+        item {
             Tile(s.card.bg, 24.dp, { vm.chooseHideShort(!vm.hideShort) }, Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { T("Hide short clips", 15, FontWeight.Bold, s.card.ink); T("Files under 30 seconds", 12, color = s.card.ink.copy(.7f)) }
@@ -971,13 +1040,101 @@ private fun Settings(vm: Vm, nav: Nav) {
             }
         }
         item {
-            val ctx = LocalContext.current
-            Tile(s.card.bg, 24.dp, { (ctx as? Activity)?.let { Updater.check(it, "dhun", "Dhun.apk", byHand = true) } }, Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
+            Tile(s.card.bg, 24.dp, { nav.about = true }, Modifier.fillMaxWidth().padding(bottom = 14.dp), "About") {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { T("Check for update", 15, FontWeight.Bold, s.card.ink); T("Checks GitHub releases inside the app", 12, color = s.card.ink.copy(.7f)) }
+                    Column(Modifier.weight(1f)) { T("About and updates", 15, FontWeight.Bold, s.card.ink); T("Version, developer, contact", 12, color = s.card.ink.copy(.7f)) }
+                    Icon(Ic.BACK, s.card.ink, 20.dp, Modifier.rotate(180f))
                 }
             }
         }
         item { Note("Internet is used only to check GitHub for app updates.") }
+    }
+}
+
+/* ---------- look ---------- */
+
+@Composable
+private fun LookSettings(vm: Vm, nav: Nav) {
+    val s = LocalSkin.current
+    val l = vm.look
+    fun set(f: Looks.() -> Looks) = vm.chooseLook(l.f())
+    @Composable fun Group(title: String) = T(title, 17, FontWeight.Bold, modifier = Modifier.padding(top = 8.dp, bottom = 10.dp))
+    @Composable fun Pills(names: List<String>, on: Int, pick: (Int) -> Unit) = Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
+        names.forEachIndexed { i, n -> Chip(n, on == i) { pick(i) } }
+    }
+    Screen(vm, nav, "look") {
+        item { Header("Look", { nav.look = false }) }
+        item { Group("Bottom bar") }
+        item {
+            val shown = l.tabs
+            val hidden = (0..3).filter { it !in shown }
+            Column {
+                shown.forEachIndexed { i, id ->
+                    val fixed = id == 0 || id == 1
+                    Tile(s.card.bg, 20.dp, {}, Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                        Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(TABS[id].first, s.card.ink, 22.dp)
+                            T(TABS[id].second, 15, FontWeight.Bold, s.card.ink, Modifier.weight(1f).padding(start = 12.dp))
+                            if (i > 0) RowEnd(Ic.UP, "Move up", s.card.ink) { set { copy(tabs = tabs.toMutableList().also { it.add(i - 1, it.removeAt(i)) }) } }
+                            if (i < shown.lastIndex) RowEnd(Ic.DOWN, "Move down", s.card.ink) { set { copy(tabs = tabs.toMutableList().also { it.add(i + 1, it.removeAt(i)) }) } }
+                            if (!fixed) RowEnd(Ic.CLOSE, "Hide", s.card.ink) { set { copy(tabs = tabs - id) } }
+                        }
+                    }
+                }
+                if (hidden.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    hidden.forEach { id -> Chip("+ " + TABS[id].second, false) { set { copy(tabs = tabs + id) } } }
+                }
+            }
+        }
+        item { Group("Style") }
+        item { Pills(listOf("Theme's own", "Floating", "Classic"), l.bar) { v -> set { copy(bar = v) } } }
+        item { Group("Names under icons") }
+        item { Pills(listOf("Auto", "Always", "Never"), l.labels) { v -> set { copy(labels = v) } } }
+        item { Group("Colour") }
+        item {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 10.dp), Arrangement.spacedBy(12.dp)) {
+                Tile(s.card.bg, 18.dp, { set { copy(accent = -1) } }, Modifier.height(48.dp), "Theme's own colour") {
+                    T((if (l.accent < 0) "✓ " else "") + "Theme", 13, FontWeight.Bold, s.card.ink, Modifier.padding(horizontal = 14.dp))
+                }
+                ACCENTS.forEachIndexed { i, t ->
+                    Tile(t.bg, 24.dp, { set { copy(accent = i) } }, Modifier.size(48.dp), "Colour ${i + 1}") { if (l.accent == i) Icon(Ic.CHECK, t.ink) }
+                }
+            }
+        }
+        item { Group("Song list") }
+        item { Pills(listOf("Comfortable", "Compact"), if (l.dense) 1 else 0) { v -> set { copy(dense = v == 1) } } }
+        item { Spacer(Modifier.height(12.dp)) }
+    }
+}
+
+/* ---------- about ---------- */
+
+@Composable
+private fun About(vm: Vm, nav: Nav) {
+    val s = LocalSkin.current
+    val ctx = LocalContext.current
+    val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
+    fun open(uri: String, mail: Boolean = false) {
+        runCatching { ctx.startActivity(Intent(if (mail) Intent.ACTION_SENDTO else Intent.ACTION_VIEW, android.net.Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+    @Composable fun Row1(title: String, sub: String, onClick: () -> Unit) =
+        Tile(s.card.bg, 24.dp, onClick, Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) { T(title, 15, FontWeight.Bold, s.card.ink); T(sub, 12, color = s.card.ink.copy(.7f)) }
+        }
+    Screen(vm, nav, "about") {
+        item { Header("About", { nav.about = false }) }
+        item {
+            Column(Modifier.fillMaxWidth().padding(bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Drawn(2, Modifier.size(96.dp).clip(RoundedCornerShape(28.dp)))
+                T("Dhun", 26, FontWeight.ExtraBold, modifier = Modifier.padding(top = 12.dp))
+                T("Version $version", 13, color = s.mute)
+                T("Made by Sambhav Jain", 14, FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+            }
+        }
+        item { Row1("Check for update", "Looks at GitHub releases") { (ctx as? Activity)?.let { Updater.check(it, "dhun", "Dhun.apk", byHand = true) } } }
+        item { Row1("Contact", "jainsambhav877@gmail.com") { open("mailto:jainsambhav877@gmail.com", true) } }
+        item { Row1("All my apps", "sambhav2405.github.io/apps") { open("https://sambhav2405.github.io/apps/") } }
+        item { Row1("Source code", "github.com/sambhav2405/dhun") { open("https://github.com/sambhav2405/dhun") } }
+        item { Note("Built with Media3 and Jetpack Compose. Your music stays on your phone.") }
     }
 }

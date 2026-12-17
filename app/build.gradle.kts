@@ -13,8 +13,8 @@ android {
         applicationId = "com.sambhavjain.music"
         minSdk = 29
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 7
+        versionName = "1.6"
     }
     // never print or commit keystore.properties / the .jks
     val keys = Properties().apply { rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }

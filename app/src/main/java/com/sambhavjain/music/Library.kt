@@ -55,6 +55,14 @@ class Store private constructor(ctx: Context) {
     var eqOn = false
     var eqPreset = 0
     var bass = 0
+    var speed = 1f
+    var skipSilence = false
+    /** Look settings: tab ids in shown order (0 Home, 1 Playing, 2 Lists, 3 Search), bar style, labels, accent index, density */
+    var tabs = listOf(0, 1, 2, 3)
+    var barStyle = 0
+    var labels = 0
+    var accent = -1
+    var dense = false
 
     init {
         runCatching {
@@ -74,6 +82,13 @@ class Store private constructor(ctx: Context) {
             eqOn = j.optBoolean("eqOn")
             eqPreset = j.optInt("eqPreset")
             bass = j.optInt("bass")
+            speed = j.optDouble("speed", 1.0).toFloat().coerceIn(0.5f, 2.5f)
+            skipSilence = j.optBoolean("skipSilence")
+            tabs = j.optString("tabs", "0,1,2,3").split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it in 0..3 }.distinct().let { if (0 !in it || 1 !in it) listOf(0, 1, 2, 3) else it }
+            barStyle = j.optInt("barStyle")
+            labels = j.optInt("labels")
+            accent = j.optInt("accent", -1)
+            dense = j.optBoolean("dense")
         }
     }
 
@@ -87,7 +102,8 @@ class Store private constructor(ctx: Context) {
             .put("plays", JSONObject().also { m -> plays.forEach { (k, v) -> m.put(k.toString(), v) } })
             .put("queue", JSONArray(queue)).put("queueIndex", queueIndex).put("queuePos", queuePos)
             .put("shuffle", shuffle).put("repeat", repeat)
-            .put("eqOn", eqOn).put("eqPreset", eqPreset).put("bass", bass)
+            .put("eqOn", eqOn).put("eqPreset", eqPreset).put("bass", bass).put("speed", speed.toDouble()).put("skipSilence", skipSilence)
+            .put("tabs", tabs.joinToString(",")).put("barStyle", barStyle).put("labels", labels).put("accent", accent).put("dense", dense)
         val out = file.startWrite()
         runCatching { out.write(j.toString().toByteArray()); file.finishWrite(out) }.onFailure { file.failWrite(out) }
     }

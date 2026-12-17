@@ -22,6 +22,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Look settings the person can change. tabs = tab ids in shown order. */
+data class Looks(val tabs: List<Int>, val bar: Int, val labels: Int, val accent: Int, val dense: Boolean)
+
 class Vm(app: Application) : AndroidViewModel(app) {
     val store = Store.get(app)
     private var all = listOf<Song>()
@@ -30,6 +33,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
     var loading by mutableStateOf(true); private set
 
     var theme by mutableStateOf(store.theme); private set
+    var look by mutableStateOf(Looks(store.tabs, store.barStyle, store.labels, store.accent, store.dense)); private set
     var hideShort by mutableStateOf(store.hideShort); private set
     var playlists by mutableStateOf(store.playlists); private set
     var favourites by mutableStateOf(store.favourites); private set
@@ -140,6 +144,10 @@ class Vm(app: Application) : AndroidViewModel(app) {
     fun removeFromQueue(i: Int) { player?.removeMediaItem(i) }
     fun moveInQueue(from: Int, to: Int) { if (to in queue.indices) player?.moveMediaItem(from, to) }
 
+    fun chooseLook(l: Looks) {
+        look = l
+        store.tabs = l.tabs; store.barStyle = l.bar; store.labels = l.labels; store.accent = l.accent; store.dense = l.dense; store.save()
+    }
     fun chooseTheme(id: String) { theme = id; store.theme = id; store.save() }
     fun chooseHideShort(v: Boolean) { hideShort = v; store.hideShort = v; store.save(); filter() }
 

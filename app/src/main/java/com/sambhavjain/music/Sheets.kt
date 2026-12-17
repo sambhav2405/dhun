@@ -237,7 +237,19 @@ private fun Equaliser(vm: Vm, area: Modifier, pad: PaddingValues) {
     var bass by remember { mutableFloatStateOf(store.bass.toFloat()) }
     fun apply() { store.eqOn = on; store.eqPreset = preset; store.bass = bass.toInt(); store.save(); Fx.apply(store) }
     val names = remember { runCatching { Fx.eq?.let { e -> List(e.numberOfPresets.toInt()) { e.getPresetName(it.toShort()) } } }.getOrNull().orEmpty() }
+    var speed by remember { mutableFloatStateOf(store.speed) }
+    var skipSilence by remember { mutableStateOf(store.skipSilence) }
+    fun playback() { store.speed = speed; store.skipSilence = skipSilence; store.save(); Fx.playback(store) }
     LazyColumn(area, contentPadding = pad) {
+        item { SheetTitle("Playback", "Speed of the song") }
+        item {
+            Row(Modifier.padding(bottom = 11.dp), Arrangement.spacedBy(8.dp)) {
+                listOf(0.75f, 1f, 1.25f, 1.5f, 2f).forEach { v ->
+                    Choice(if (v == 1f) "1x" else "${v}x", "", speed == v, Modifier.weight(1f)) { speed = v; playback() }
+                }
+            }
+        }
+        item { Choice(if (skipSilence) "Skip silence: on" else "Skip silence: off", "", skipSilence, Modifier.fillMaxWidth().padding(bottom = 18.dp)) { skipSilence = !skipSilence; playback() } }
         item { SheetTitle("Equaliser", if (names.isEmpty()) "Not available on this phone" else if (on) "On" else "Off · pick a sound to turn it on") }
         itemsIndexed(names.chunked(2)) { row, pair ->
             Row(Modifier.padding(bottom = 11.dp), Arrangement.spacedBy(11.dp)) {

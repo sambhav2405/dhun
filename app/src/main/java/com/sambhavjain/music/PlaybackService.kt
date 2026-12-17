@@ -12,7 +12,14 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.mp3.Mp3Extractor
+import androidx.media3.extractor.ts.AdtsExtractor
+import androidx.media3.extractor.amr.AmrExtractor
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
@@ -48,6 +55,14 @@ object Fx {
         }
     }
 
+    /** playback speed and skip-silence, remembered between launches */
+    fun playback(store: Store) {
+        player?.let { p ->
+            p.playbackParameters = PlaybackParameters(store.speed, 1f)
+            p.skipSilenceEnabled = store.skipSilence
+        }
+    }
+
     fun songEnded() { stopAtSongEnd = false; player?.pauseAtEndOfMediaItems = false }
 }
 
@@ -58,7 +73,17 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val store = Store.get(this)
-        val player = ExoPlayer.Builder(this)
+        // Many MP3 / AAC files have no seek table (VBR or streamed rips). Without this flag a forward seek
+        // jumps to the wrong place or to 0. These flags let the player seek by bitrate and learn the real positions as it plays.
+        val extractors = DefaultExtractorsFactory()
+            .setConstantBitrateSeekingEnabled(true)
+            .setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING)
+            .setAdtsExtractorFlags(AdtsExtractor.FLAG_ENABLE_CONSTANT_BITRATE_SEEKING)
+            .setAmrExtractorFlags(AmrExtractor.FLAG_ENABLE_CONSTANT_BITRATE_SEEKING)
+        val player = ExoPlayer.Builder(this, DefaultRenderersFactory(this).setEnableAudioTrackPlaybackParams(true))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(this, extractors))
+            .setSeekBackIncrementMs(10_000)
+            .setSeekForwardIncrementMs(10_000)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
@@ -69,6 +94,7 @@ class PlaybackService : MediaSessionService() {
         Fx.eq = runCatching { Equalizer(0, audioSession) }.getOrNull()
         Fx.boost = runCatching { BassBoost(0, audioSession) }.getOrNull()
         Fx.apply(store)
+        Fx.playback(store)
 
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
