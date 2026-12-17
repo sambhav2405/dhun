@@ -489,7 +489,7 @@ private fun position(vm: Vm): State<Pair<Long, Long>> {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 vm.player?.let { value = it.currentPosition.coerceAtLeast(0) to it.duration.coerceAtLeast(0) }
-                delay(500)
+                delay(250)
             }
         }
     }
@@ -510,8 +510,23 @@ private fun NowScreen(vm: Vm, nav: Nav) {
     val pos by position(vm)
     val length = if (pos.second > 0) pos.second else song.durationMs
     var drag by remember { mutableStateOf<Float?>(null) }
-    val progress = drag ?: (pos.first.toFloat() / length.coerceAtLeast(1)).coerceIn(0f, 1f)
-    fun seek(f: Float) { vm.player?.seekTo((f * length).toLong()); drag = null }
+    // after a seek keep showing the target until the player reports it, so the bar does not jump back for a moment
+    var landing by remember(song.id) { mutableStateOf<Pair<Float, Long>?>(null) }
+    val real = (pos.first.toFloat() / length.coerceAtLeast(1)).coerceIn(0f, 1f)
+    val held = landing?.takeIf { System.currentTimeMillis() < it.second && abs(it.first - real) > 0.004f }?.first
+    val progress = drag ?: held ?: real
+    fun seek(f: Float) {
+        val at = (f.coerceIn(0f, 1f) * length).toLong().coerceIn(0L, (length - 300).coerceAtLeast(0L))
+        vm.player?.seekTo(at)
+        landing = f.coerceIn(0f, 1f) to System.currentTimeMillis() + 1500
+        drag = null
+    }
+    fun skip(ms: Long) {
+        val p = vm.player ?: return
+        val target = (p.currentPosition + ms).coerceIn(0L, (length - 300).coerceAtLeast(0L))
+        p.seekTo(target)
+        landing = (target.toFloat() / length.coerceAtLeast(1)).coerceIn(0f, 1f) to System.currentTimeMillis() + 1500
+    }
     val liked = song.id in vm.favourites
     val playIc = if (vm.playing) Ic.PAUSE else Ic.PLAY
 
@@ -543,8 +558,12 @@ private fun NowScreen(vm: Vm, nav: Nav) {
                 Btn(if (liked) Ic.HEARTFULL else Ic.HEART, "Like", if (liked) s.tint(if (s.look == Look.CHUNKY) 1 else 0) else s.card, 52.dp) { vm.toggleFavourite(song.id) }
             }
             if (s.look != Look.CHUNKY) Seek(progress, song.id, { drag = it }, ::seek) else Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 T(time((progress * length).toLong()), 12, color = s.mute)
+                Row(Arrangement.spacedBy(18.dp)) {
+                    T("−10s", 13, FontWeight.Bold, s.mute, Modifier.clickable { skip(-10_000) }.padding(horizontal = 10.dp, vertical = 6.dp))
+                    T("+10s", 13, FontWeight.Bold, s.mute, Modifier.clickable { skip(10_000) }.padding(horizontal = 10.dp, vertical = 6.dp))
+                }
                 T(time(length), 12, color = s.mute)
             }
             Row(Modifier.padding(top = 10.dp, bottom = 16.dp), Arrangement.spacedBy(22.dp), Alignment.CenterVertically) {

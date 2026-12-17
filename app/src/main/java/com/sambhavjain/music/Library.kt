@@ -55,6 +55,8 @@ class Store private constructor(ctx: Context) {
     var eqOn = false
     var eqPreset = 0
     var bass = 0
+    var speed = 1f
+    var skipSilence = false
 
     init {
         runCatching {
@@ -74,6 +76,8 @@ class Store private constructor(ctx: Context) {
             eqOn = j.optBoolean("eqOn")
             eqPreset = j.optInt("eqPreset")
             bass = j.optInt("bass")
+            speed = j.optDouble("speed", 1.0).toFloat().coerceIn(0.5f, 2.5f)
+            skipSilence = j.optBoolean("skipSilence")
         }
     }
 
@@ -87,7 +91,7 @@ class Store private constructor(ctx: Context) {
             .put("plays", JSONObject().also { m -> plays.forEach { (k, v) -> m.put(k.toString(), v) } })
             .put("queue", JSONArray(queue)).put("queueIndex", queueIndex).put("queuePos", queuePos)
             .put("shuffle", shuffle).put("repeat", repeat)
-            .put("eqOn", eqOn).put("eqPreset", eqPreset).put("bass", bass)
+            .put("eqOn", eqOn).put("eqPreset", eqPreset).put("bass", bass).put("speed", speed.toDouble()).put("skipSilence", skipSilence)
         val out = file.startWrite()
         runCatching { out.write(j.toString().toByteArray()); file.finishWrite(out) }.onFailure { file.failWrite(out) }
     }
