@@ -113,7 +113,7 @@ class Nav {
     var query by mutableStateOf("")
     /** bumps when the current tab is tapped again, which means "take me to the top" */
     var topTick by mutableIntStateOf(0)
-    private var from = 0
+    var from = 0
     private val lists = HashMap<String, LazyListState>()
     /** every list remembers where it was left */
     fun scroll(key: String) = lists.getOrPut(key) { LazyListState() }
@@ -127,6 +127,20 @@ class Nav {
 }
 
 const val FAVOURITES = -1L
+
+/** Keeps the open pages across rotation, so Back still goes one page at a time afterwards. */
+val NavSaver: androidx.compose.runtime.saveable.Saver<Nav, Any> = androidx.compose.runtime.saveable.listSaver(
+    save = { n -> listOf(n.tab, n.from, n.section, if (n.settings) 1 else 0, if (n.look) 1 else 0, if (n.about) 1 else 0, n.playlist ?: Long.MIN_VALUE, n.group?.first ?: -1, n.group?.second ?: "", n.query) },
+    restore = { v ->
+        Nav().also { n ->
+            n.tab = v[0] as Int; n.from = v[1] as Int; n.section = v[2] as Int
+            n.settings = v[3] == 1; n.look = v[4] == 1; n.about = v[5] == 1
+            n.playlist = (v[6] as Long).takeIf { it != Long.MIN_VALUE }
+            n.group = (v[7] as Int).takeIf { it >= 0 }?.let { it to v[8] as String }
+            n.query = v[9] as String
+        }
+    },
+)
 
 @Composable
 fun T(
@@ -143,7 +157,7 @@ fun time(ms: Long) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
 fun App(vm: Vm, allowed: Boolean, ask: () -> Unit) {
     val base = SKINS.firstOrNull { it.id == vm.theme } ?: SKINS[0]
     val skin = ACCENTS.getOrNull(vm.look.accent)?.let { base.copy(accent = it) } ?: base
-    val nav = remember { Nav() }
+    val nav = rememberSaveable(saver = NavSaver) { Nav() }
     val view = LocalView.current
     SideEffect {
         val w = (view.context as Activity).window
