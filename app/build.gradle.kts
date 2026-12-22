@@ -6,6 +6,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val isPlayStore = (project.findProperty("playStore")?.toString()?.toBoolean() == true)
+
 android {
     namespace = "com.sambhavjain.music"
     compileSdk = 36
@@ -15,6 +17,7 @@ android {
         targetSdk = 36
         versionCode = 8
         versionName = "1.7"
+        buildConfigField("boolean", "IS_PLAY", isPlayStore.toString())
     }
     // never print or commit keystore.properties / the .jks
     val keys = Properties().apply { rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
@@ -26,6 +29,11 @@ android {
                 keyAlias = keys.getProperty("keyAlias")
                 keyPassword = keys.getProperty("keyPassword")
             }
+        }
+    }
+    sourceSets {
+        if (isPlayStore) {
+            getByName("release").manifest.srcFile("src/play/AndroidManifest.xml")
         }
     }
     buildTypes {
@@ -41,7 +49,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     packaging { resources.excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/versions/**", "/META-INF/*.version") }
     lint { abortOnError = false; checkReleaseBuilds = false }
 }

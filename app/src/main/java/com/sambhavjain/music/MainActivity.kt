@@ -34,7 +34,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        Updater.check(this, "dhun", "Dhun.apk")
+        if (!BuildConfig.IS_PLAY) Updater.check(this, "dhun", "Dhun.apk")
         val ok = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
         if (ok && (!allowed || vm.songs.isEmpty())) vm.reload()
         allowed = ok

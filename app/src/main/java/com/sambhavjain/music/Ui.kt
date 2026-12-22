@@ -1145,7 +1145,7 @@ private fun About(vm: Vm, nav: Nav) {
                 T("Made by Sambhav Jain", 14, FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
             }
         }
-        item { Row1("Check for update", "Looks at GitHub releases") { (ctx as? Activity)?.let { Updater.check(it, "dhun", "Dhun.apk", byHand = true) } } }
+        if (!BuildConfig.IS_PLAY) item { Row1("Check for update", "Looks at GitHub releases") { (ctx as? Activity)?.let { Updater.check(it, "dhun", "Dhun.apk", byHand = true) } } }
         item { Row1("Contact", "jainsambhav877@gmail.com") { open("mailto:jainsambhav877@gmail.com", true) } }
         item { Row1("All my apps", "sambhav2405.github.io/apps") { open("https://sambhav2405.github.io/apps/") } }
         item { Row1("Source code", "github.com/sambhav2405/dhun") { open("https://github.com/sambhav2405/dhun") } }
